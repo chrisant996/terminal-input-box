@@ -5,6 +5,7 @@ set __ME=%~dp0
 set __CPU=x64
 set __FLAVOR=debug
 set __FLAGS=
+set __TEST=
 
 :arg
 if "%~1" == "?" goto :usage
@@ -37,13 +38,22 @@ if "%~2" == "--release" goto:oopsflag
 if "%~2" == "/ship" goto:oopsflag
 if "%~2" == "--ship" goto:oopsflag
 
-if "%__FLAGS%" == "" echo %__DBG% %__ME%.build\vs2022\bin\%__FLAVOR%\%__CPU%\test.exe%__FLAGS% %1 %2 %3
-%__DBG% %__ME%.build\vs2022\bin\%__FLAVOR%\%__CPU%\test.exe%__FLAGS% %1 %2 %3
+if exist "%__ME%.build\vs2019\bin\%__FLAVOR%\%__CPU%\test.exe" set __TEST=%__ME%.build\vs2019\bin\%__FLAVOR%\%__CPU%\test.exe
+if exist "%__ME%.build\vs2022\bin\%__FLAVOR%\%__CPU%\test.exe" set __TEST=%__ME%.build\vs2022\bin\%__FLAVOR%\%__CPU%\test.exe
+if exist "%__ME%.build\vs2026\bin\%__FLAVOR%\%__CPU%\test.exe" set __TEST=%__ME%.build\vs2026\bin\%__FLAVOR%\%__CPU%\test.exe
+if "%__TEST%" == "" goto no_exe
+
+if "%__FLAGS%" == "" echo %__DBG% %__TEST%%__FLAGS% %1 %2 %3
+%__DBG% %__TEST%%__FLAGS% %1 %2 %3
 goto :eof
 
 :nextarg
 shift
 goto :arg
+
+:no_exe
+echo Unable to find test.exe (%__CPU%).
+goto :eof
 
 :oopsflag
 echo Options in wrong order; %2 belongs before %1.
