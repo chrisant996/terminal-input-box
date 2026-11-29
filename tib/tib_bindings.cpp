@@ -788,6 +788,11 @@ std::shared_ptr<macro_recorder> binding_resolver::get_macro_recorder_if_recordin
     return m_state->recorder;
 }
 
+bool binding_resolver::is_recording_kbd_macro() const
+{
+    return (m_state->recorder && m_state->recorder->is_recording_kbd_macro());
+}
+
 bool binding_resolver::is_keyseq_recognized(const char* const sequence, const size_t _len) const
 {
     assert(_len);
