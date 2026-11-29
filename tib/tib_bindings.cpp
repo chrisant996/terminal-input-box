@@ -659,6 +659,8 @@ bool resolved_binding::dispatch()
     case dispatch_outcome::miss:
         ding();
         break;
+    case dispatch_outcome::more:
+        break;
     default:
         assert(false); // Should be impossible.
         break;
