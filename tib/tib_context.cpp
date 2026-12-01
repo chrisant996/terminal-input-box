@@ -28,7 +28,7 @@ constexpr uint8_t NUMFLAG_HAS_UNI_DIGITS    = 0x20; // Digits entered since the 
 
 static std::shared_ptr<const key_table> make_digit_argument_key_table(bool leading_minus=false)
 {
-    auto table = std::make_shared<key_table>(false/*can_self_insert*/);
+    auto table = std::make_shared<key_table>();
     char seq[3] = { 0x1b, '0' };
     while (seq[1] <= '9')
     {
@@ -319,8 +319,6 @@ void editor_context::initialize(const char* text, size_t len)
     m_buffer.m_selection.clear_dirty();
     m_display.clear_scroll_offsets();
     init_undo();
-
-    m_quoted_insert_count = 0;
 
     assert(!m_buffer.m_selection.is_dirty());
     assert(m_buffer.m_selection.get_caret() == len);
@@ -1822,7 +1820,6 @@ resolved_binding editor_context::lookup_keyseq(const char* keyseq, size_t len)
         {
         case dispatch_outcome::more:
             break;
-        case dispatch_outcome::self_insert:
         case dispatch_outcome::match:
             // A shadow fallback or retry may have consumed only part of the
             // input.  A lookup must match the entire requested sequence.
@@ -1895,12 +1892,10 @@ int32_t editor_context::dispatch(const cstring& sequence, int32_t key, const bin
                 if (m_callbacks && m_callbacks->on_dispatch(*this, name))
                     break;
 
-                editor_command_func_t func = find_available_command(name);
+                editor_command_func_t func = find_command(name, &m_dispatch_mode);
                 if (func)
                 {
                     ret = func(*this, key, name, resolved);
-                    if (ret == c_dispatch_request_quoted_insert)
-                        m_quoted_insert_count = get_numeric_argument();
                     prefix_meta_dispatched = (func == prefix_meta);
                     if (!m_exclude_from_last_command)
                         set_last_command(name, func);
@@ -1913,31 +1908,6 @@ int32_t editor_context::dispatch(const cstring& sequence, int32_t key, const bin
             }
             break;
 
-        case binding_type::quoted_insert:
-            {
-                ret = 0;
-                assert(!m_exclude_from_last_command);
-                set_last_command("quoted-insert", quoted_insert);
-                const char c = binding->get_char();
-                int32_t repeat = m_quoted_insert_count;
-                if (repeat < 0)
-                {
-                    repeat = 1;
-                    if (++m_quoted_insert_count < 0)
-                        ret = c_dispatch_request_quoted_insert;
-                }
-                if (!ret)
-                    m_quoted_insert_count = 0;
-                if (repeat > 0 && c)
-                {
-                    begin_undo_group();
-                    while (repeat-- > 0)
-                        insert_char(c, get_overwrite_mode());
-                    end_undo_group();
-                }
-            }
-            break;
-
         default:
             assert("unexpected binding_type" == false);
             break;
@@ -1945,21 +1915,7 @@ int32_t editor_context::dispatch(const cstring& sequence, int32_t key, const bin
     }
     else
     {
-        if (is_self_insertable(key))
-        {
-            const char* name = "self-insert";
-            if (!m_callbacks || !m_callbacks->on_dispatch(*this, name))
-            {
-                editor_command_func_t func = self_insert;
-                ret = func(*this, key, name, resolved);
-                if (!m_exclude_from_last_command)
-                    set_last_command(name, func);
-            }
-        }
-        else
-        {
-            ding();
-        }
+        ding();
     }
 
     if (prefix_meta_dispatched)

@@ -874,7 +874,7 @@ no_border:
         show_sequence.set(sequence.c_str(), sequence.length());
     };
 
-    auto update_sequence_after_step = [&](tib::dispatch_outcome outcome)
+    auto update_sequence_after_step = [&](const tib::resolved_binding& resolved)
     {
         if (tib->count_error_messages())
         {
@@ -894,17 +894,9 @@ no_border:
 
         if (!s_show_keys)
             return;
-        switch (outcome)
-        {
-        case tib::dispatch_outcome::self_insert:
-        case tib::dispatch_outcome::quoted_insert:
-            if (sequence.length() == 1/*c*/ + 1/*space*/)
-                sequence.clear();
-            break;
-        case tib::dispatch_outcome::match:
+        if (resolved.outcome == tib::dispatch_outcome::match &&
+            (!resolved.is_input_unit() || sequence.length() == 1/*c*/ + 1/*space*/))
             sequence.clear();
-            break;
-        }
 
         old_extent = tib->get_extent();
     };
@@ -934,7 +926,7 @@ no_border:
 
         resolved.dispatch();                                // Required.
 
-                /*Custom*/  update_sequence_after_step(resolved.outcome);
+                /*Custom*/  update_sequence_after_step(resolved);
     }
 
 #pragma region Show custom feedback.

@@ -129,7 +129,7 @@ using tib::binding_fallback_tester;
 
 TEST_CASE("Key sequence recognition")
 {
-    auto table = std::make_shared<tib::key_table>(false);
+    auto table = std::make_shared<tib::key_table>();
     auto target = std::make_shared<binding_fallback_tester>();
     target->add_bindings(table, tib::binding_policy::exclusive);
     tib::binding_resolver resolver;
@@ -213,7 +213,7 @@ TEST_CASE("Key sequence recognition")
 
     SECTION("Self-insert replay crosses pending and new input")
     {
-        table->set_can_self_insert(true);
+        table->add("%s", tib::binding_target_func("self-insert"), true);
         REQUIRE(add_binding(*table, "abc", "command"));
         REQUIRE(resolver.step('a').more());
         REQUIRE(resolver.step('b').more());
@@ -237,7 +237,7 @@ TEST_CASE("Key sequence recognition")
         // through: aX, abX, abcX, ..., abcdefgX, then abcdefgh in the base.
         for (size_t prefix_length = length - 1; prefix_length; --prefix_length)
         {
-            auto fallback = std::make_shared<tib::key_table>(false);
+            auto fallback = std::make_shared<tib::key_table>();
             tib::cstring competing(chord, prefix_length);
             competing.append("X");
             REQUIRE(add_binding(*fallback, competing.c_str(), "competing-chord"));
@@ -274,19 +274,19 @@ TEST_CASE("Key sequence recognition")
         REQUIRE(add_binding(*table, "\x1b[A", "Up"));
         REQUIRE(add_binding(*table, "Z", "other"));
         REQUIRE(add_binding(*table, "xy", "prefix"));
-        for (bool self_insert : { false, true })
-        {
-            table->set_can_self_insert(self_insert);
-            REQUIRE(resolver.is_keyseq_recognized("\x1b[20~", 5));
-            REQUIRE(!resolver.is_keyseq_recognized("\x1b[20;6~", 7));
-            REQUIRE(!resolver.is_keyseq_recognized("\x1b[Z", 3));
-            REQUIRE(!resolver.is_keyseq_recognized("\x1b[x", 3));
-        }
+
+        SECTION("with self-insert") { table->add("%s", tib::binding_target_func("self-insert"), true); }
+        SECTION("without self-insert") { table->remove("%s", true); }
+
+        REQUIRE(resolver.is_keyseq_recognized("\x1b[20~", 5));
+        REQUIRE(!resolver.is_keyseq_recognized("\x1b[20;6~", 7));
+        REQUIRE(!resolver.is_keyseq_recognized("\x1b[Z", 3));
+        REQUIRE(!resolver.is_keyseq_recognized("\x1b[x", 3));
     }
 
     SECTION("All self-insert input is recognized without mixing bindings")
     {
-        table->set_can_self_insert(true);
+        table->add("%s", tib::binding_target_func("self-insert"), true);
         REQUIRE(add_binding(*table, "abc", "command"));
         REQUIRE(resolver.is_keyseq_recognized("xyz", 3));
         // Resolving a trailing ambiguous prefix must process the self-insert
@@ -592,10 +592,10 @@ TEST_CASE("Binding table list ownership and single-table convenience")
 TEST_CASE("Binding table lists define policy boundaries")
 {
     auto target = std::make_shared<binding_fallback_tester>();
-    auto base = std::make_shared<tib::key_table>(true);
+    auto base = make_self_insert_key_table();
     REQUIRE(add_binding(*base, "abc", "base"));
     target->add_bindings(base);
-    auto mode = std::make_shared<tib::key_table>(false);
+    auto mode = std::make_shared<tib::key_table>();
     REQUIRE(add_binding(*mode, "a", "mode"));
     auto overlay = std::make_shared<tib::key_table>();
     REQUIRE(add_binding(*overlay, "x", "overlay"));
@@ -636,7 +636,7 @@ TEST_CASE("Binding table lists define policy boundaries")
         const auto handle = target->add_bindings(tables, tib::binding_policy::fallback);
         tables->clear();
         auto resolved = resolver.step('x');
-        REQUIRE(resolved.outcome == tib::dispatch_outcome::self_insert);
+        REQUIRE(resolved.is_func_name("self-insert"));
         REQUIRE(resolved.dispatch());
         REQUIRE(target->fallbacks.size() == 1);
         REQUIRE(target->fallbacks[0] == handle);
@@ -882,19 +882,19 @@ TEST_CASE("Discarded handles preserve fallback notifications")
     REQUIRE(target->get_bindings().size() == 2);
 }
 
-TEST_CASE("Binding fallback self-insert policy")
+TEST_CASE("Binding fallback input patterns")
 {
     auto target = std::make_shared<binding_fallback_tester>();
-    target->add_bindings(std::make_shared<tib::key_table>(true));
-    auto mode = std::make_shared<tib::key_table>(false);
+    target->add_bindings(make_self_insert_key_table());
+    auto mode = std::make_shared<tib::key_table>();
     const auto handle = target->add_bindings(mode, tib::binding_policy::fallback);
     tib::binding_resolver resolver;
     resolver.add_target(target);
 
-    SECTION("A missed group's self-insert prohibition does not affect its fallback")
+    SECTION("A missed group falls back to an input pattern")
     {
         auto resolved = resolver.step('x');
-        REQUIRE(resolved.outcome == tib::dispatch_outcome::self_insert);
+        REQUIRE(resolved.is_func_name("self-insert"));
         REQUIRE(resolved.dispatch());
         REQUIRE(target->fallbacks.size() == 1);
         REQUIRE(target->fallbacks[0] == handle);
@@ -902,10 +902,10 @@ TEST_CASE("Binding fallback self-insert policy")
 
     SECTION("Self-insert in the upper group prevents fallback")
     {
-        mode->set_can_self_insert(true);
+        mode->add("%s", tib::binding_target_func("self-insert"), true);
         REQUIRE(resolver.step(0xc3).more());
         auto resolved = resolver.step(0xa9);
-        REQUIRE(resolved.outcome == tib::dispatch_outcome::self_insert);
+        REQUIRE(resolved.is_func_name("self-insert"));
         REQUIRE(resolved.sequence == "\xc3\xa9");
         REQUIRE(resolved.dispatch());
         REQUIRE(target->fallbacks.empty());
@@ -933,7 +933,6 @@ TEST_CASE("Key bindings")
 
         SECTION("Base table")
         {
-            assert(base->can_self_insert() <= 0);
             resolver.add_target(tester);
 
             {
@@ -963,8 +962,7 @@ TEST_CASE("Key bindings")
 
         SECTION("Self insert")
         {
-            assert(base->can_self_insert() <= 0);
-            base->set_can_self_insert(true);
+            base->add("%s", tib::binding_target_func("self-insert"), true);
             resolver.add_target(tester);
 
             {
@@ -977,8 +975,8 @@ TEST_CASE("Key bindings")
 
             {
                 auto resolved = resolver.step('x');
-                REQUIRE(resolved.outcome == tib::dispatch_outcome::self_insert);
-                REQUIRE(!resolved.binding_target);
+                REQUIRE(resolved.is_func_name("self-insert"));
+                REQUIRE(resolved.params.empty());
                 REQUIRE(resolved.sequence == "x");
             }
 
@@ -986,15 +984,14 @@ TEST_CASE("Key bindings")
                 REQUIRE(resolver.step('\x1b').more());
                 REQUIRE(resolver.step('[').more());
                 auto resolved = resolver.step('Z');
-                REQUIRE(resolved.outcome == tib::dispatch_outcome::self_insert);
-                REQUIRE(!resolved.binding_target);
+                REQUIRE(resolved.is_func_name("self-insert"));
+                REQUIRE(resolved.params.empty());
                 REQUIRE(resolved.sequence == "Z");
             }
         }
 
         SECTION("Overlay table")
         {
-            assert(base->can_self_insert() <= 0);
             tables->push_back(overlay);
             resolver.add_target(tester);
 
@@ -1177,10 +1174,10 @@ TEST_CASE("Shadowed key bindings")
         REQUIRE(tib::term_in() == 'b');
     }
 
-    SECTION("Self insert is an implicit fallback")
+    SECTION("Self insert pattern is a fallback")
     {
         auto table = std::make_shared<tib::key_table>();
-        table->set_can_self_insert(true);
+        table->add("%s", tib::binding_target_func("self-insert"), true);
         REQUIRE(add_binding(*table, "abc", "long"));
         std::shared_ptr<dispatcher_tester> tester;
         auto resolver = make_resolver(std::move(table), tester);
@@ -1195,10 +1192,10 @@ TEST_CASE("Shadowed key bindings")
         REQUIRE(resolver.step('a').ambiguous());
         REQUIRE(resolver.step('b').ambiguous());
         auto resolved = resolver.step('x');
-        REQUIRE(resolved.outcome == tib::dispatch_outcome::self_insert);
+        REQUIRE(resolved.is_func_name("self-insert"));
         REQUIRE(resolved.sequence == "a");
         REQUIRE(resolved.key == 'a');
-        REQUIRE(!resolved.binding_target);
+        REQUIRE(resolved.params.empty());
         REQUIRE(miss_target->get_fallback_count() == 0);
         REQUIRE(resolved.dispatch());
         REQUIRE(tib::term_in() == 'b');
@@ -1324,7 +1321,7 @@ TEST_CASE("Shadowed key bindings")
     SECTION("UTF8 self insert waits for the complete codepoint")
     {
         auto table = std::make_shared<tib::key_table>();
-        table->set_can_self_insert(true);
+        table->add("%s", tib::binding_target_func("self-insert"), true);
         REQUIRE(add_binding(*table, "\xf0\x9fX", "long"));
         std::shared_ptr<dispatcher_tester> tester;
         auto resolver = make_resolver(std::move(table), tester);
@@ -1334,7 +1331,7 @@ TEST_CASE("Shadowed key bindings")
         REQUIRE(resolver.step(0x9f).more());
         REQUIRE(resolver.step(0x98).more());
         auto resolved = resolver.step(uint8_t(tib::term_in()));
-        REQUIRE(resolved.outcome == tib::dispatch_outcome::self_insert);
+        REQUIRE(resolved.is_func_name("self-insert"));
         REQUIRE(resolved.sequence == tib::cstring("\xf0\x9f\x98\x80", 4));
         REQUIRE(resolved.dispatch());
         REQUIRE(remaining.empty());
@@ -1380,7 +1377,7 @@ TEST_CASE("UTF8 multi-byte input")
                     REQUIRE(resolved.more());
                 else
                 {
-                    REQUIRE(resolved.outcome == tib::dispatch_outcome::self_insert);
+                    REQUIRE(resolved.is_func_name("self-insert"));
                     REQUIRE(resolved.sequence == tib::cstring(utf8));
                     REQUIRE(resolved.dispatch());
                 }

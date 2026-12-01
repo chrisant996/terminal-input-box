@@ -42,7 +42,7 @@ static void dispatch_macro(const char* text, std::shared_ptr<self_insert_tester>
         auto resolved = resolver.step(uint8_t(c));
         if (resolved.more())
             continue;
-        REQUIRE(resolved.outcome == tib::dispatch_outcome::self_insert);
+        REQUIRE(resolved.is_func_name("self-insert"));
         REQUIRE(resolved.dispatch());
     }
 }
@@ -96,7 +96,7 @@ TEST_CASE("Quoted insert")
             invoke_quoted_insert(byte_resolver);
 
             auto resolved = byte_resolver.step(c);
-            REQUIRE(resolved.outcome == tib::dispatch_outcome::quoted_insert);
+            REQUIRE(resolved.is_func_name("quoted-insert-byte"));
             REQUIRE(resolved.sequence.length() == 1);
             REQUIRE(uint8_t(resolved.sequence.c_str()[0]) == c);
             REQUIRE(resolved.dispatch());
@@ -113,7 +113,7 @@ TEST_CASE("Quoted insert")
         invoke_quoted_insert(resolver);
 
         auto resolved = resolver.step('\r');
-        REQUIRE(resolved.outcome == tib::dispatch_outcome::quoted_insert);
+        REQUIRE(resolved.is_func_name("quoted-insert-byte"));
         REQUIRE(resolved.dispatch());
         REQUIRE(!input->is_done());
         REQUIRE(input->get_text() == "\r");
@@ -132,7 +132,7 @@ TEST_CASE("Quoted insert")
 
         invoke_quoted_insert(resolver);
         auto resolved = resolver.step('\007');
-        REQUIRE(resolved.outcome == tib::dispatch_outcome::quoted_insert);
+        REQUIRE(resolved.is_func_name("quoted-insert-byte"));
         REQUIRE(resolved.dispatch());
         REQUIRE(input->get_text() == tib::cstring("\007", 1));
 
@@ -150,7 +150,7 @@ TEST_CASE("Quoted insert")
         REQUIRE(!input->has_numeric_argument());
 
         auto resolved = resolver.step('\r');
-        REQUIRE(resolved.outcome == tib::dispatch_outcome::quoted_insert);
+        REQUIRE(resolved.is_func_name("quoted-insert-byte"));
         REQUIRE(resolved.dispatch());
         REQUIRE(input->get_text() == "\r\r\r\r\r");
 
@@ -169,7 +169,7 @@ TEST_CASE("Quoted insert")
         for (const uint8_t c : bytes)
         {
             auto resolved = resolver.step(c);
-            REQUIRE(resolved.outcome == tib::dispatch_outcome::quoted_insert);
+            REQUIRE(resolved.is_func_name("quoted-insert-byte"));
             REQUIRE(resolved.dispatch());
         }
         REQUIRE(input->get_text() == "\r\x1b\x01");
@@ -206,7 +206,7 @@ TEST_CASE("Quoted insert")
         for (int32_t n = 0; n < 2; ++n)
         {
             resolved = resolver.step('\x7f');
-            REQUIRE(resolved.outcome == tib::dispatch_outcome::quoted_insert);
+            REQUIRE(resolved.is_func_name("quoted-insert-byte"));
             REQUIRE(resolved.dispatch());
         }
         REQUIRE(input->get_text() == "\x7f\x7f");
@@ -246,12 +246,12 @@ TEST_CASE("Quoted insert")
 
         invoke_quoted_insert(resolver);
         resolved = resolver.step('x');
-        REQUIRE(resolved.outcome == tib::dispatch_outcome::quoted_insert);
+        REQUIRE(resolved.is_func_name("quoted-insert-byte"));
         REQUIRE(resolved.dispatch());
         REQUIRE(input->get_text() == "x");
     }
 
-    SECTION("Clearing targets cancels the pending mode")
+    SECTION("Clearing targets preserves target-owned quoted input")
     {
         invoke_quoted_insert(resolver);
         resolver.clear_targets();
@@ -259,7 +259,8 @@ TEST_CASE("Quoted insert")
 
         auto resolved = resolver.step('\r');
         REQUIRE(resolved.outcome == tib::dispatch_outcome::match);
-        REQUIRE(resolved.binding_target.is_func_name("accept-line"));
+        REQUIRE(resolved.is_func_name("quoted-insert-byte"));
+        input->cancel_quoted_insert();
     }
 
     SECTION("Returns quoted input to the initiating target")
@@ -267,14 +268,14 @@ TEST_CASE("Quoted insert")
         auto other = std::make_shared<self_insert_tester>();
         other->initialize();
 
-        auto other_table = std::make_shared<tib::key_table>(false);
+        auto other_table = std::make_shared<tib::key_table>();
         REQUIRE(other_table->add("x", tib::binding_target_func("accept-line")));
         other->add_bindings(std::move(other_table), tib::binding_policy::exclusive);
         resolver.add_target(other);
 
         invoke_quoted_insert(resolver);
         auto resolved = resolver.step('x');
-        REQUIRE(resolved.outcome == tib::dispatch_outcome::quoted_insert);
+        REQUIRE(resolved.is_func_name("quoted-insert-byte"));
         REQUIRE(resolved.dispatcher_target.lock() == input);
         REQUIRE(input->get_text().empty());
         REQUIRE(other->get_text().empty());
@@ -318,13 +319,13 @@ TEST_CASE("Digit argument uses a modal key table")
     REQUIRE(input->get_numeric_argument() == 12);
 
     resolved = resolver.step('x');
-    REQUIRE(resolved.outcome == tib::dispatch_outcome::self_insert);
+    REQUIRE(resolved.is_func_name("self-insert"));
     REQUIRE(resolved.dispatch());
     REQUIRE(input->get_text() == "xxxxxxxxxxxx");
     REQUIRE(!input->has_numeric_argument());
 
     resolved = resolver.step('3');
-    REQUIRE(resolved.outcome == tib::dispatch_outcome::self_insert);
+    REQUIRE(resolved.is_func_name("self-insert"));
     REQUIRE(resolved.dispatch());
     REQUIRE(input->get_text() == "xxxxxxxxxxxx3");
 }
@@ -364,7 +365,7 @@ TEST_CASE("Universal argument uses a modal key table")
         REQUIRE(input->get_numeric_argument() == 16);
 
         auto resolved = resolver.step('x');
-        REQUIRE(resolved.outcome == tib::dispatch_outcome::self_insert);
+        REQUIRE(resolved.is_func_name("self-insert"));
         REQUIRE(resolved.dispatch());
         REQUIRE(input->get_text() == "xxxxxxxxxxxxxxxx");
         REQUIRE(!input->has_numeric_argument());
@@ -388,7 +389,7 @@ TEST_CASE("Universal argument uses a modal key table")
         REQUIRE(input->get_numeric_argument() == 12);
 
         auto resolved = resolver.step('x');
-        REQUIRE(resolved.outcome == tib::dispatch_outcome::self_insert);
+        REQUIRE(resolved.is_func_name("self-insert"));
         REQUIRE(resolved.dispatch());
         REQUIRE(input->get_text() == "xxxxxxxxxxxx");
     }
@@ -447,7 +448,7 @@ TEST_CASE("Universal argument uses a modal key table")
             if (!c)
                 break;
             auto resolved = resolver.step(c);
-            REQUIRE(resolved.outcome == tib::dispatch_outcome::quoted_insert);
+            REQUIRE(resolved.is_func_name("quoted-insert-byte"));
             REQUIRE(resolved.dispatch());
         }
         REQUIRE(input->get_text() == "abc");
@@ -524,15 +525,15 @@ TEST_CASE("Uppercase Alt input resolves in the same key table")
 
     SECTION("Missing lowercase alternative falls back normally")
     {
-        auto table = std::make_shared<tib::key_table>(true/*can_self_insert*/);
+        auto table = make_self_insert_key_table();
         REQUIRE(table->add("\x1b" "X", tib::binding_target_lowercase_version()));
         input->add_bindings(std::move(table), tib::binding_policy::exclusive);
 
         REQUIRE(resolver.step('\x1b').more());
         auto resolved = resolver.step('X');
-        REQUIRE(resolved.outcome == tib::dispatch_outcome::self_insert);
+        REQUIRE(resolved.is_func_name("self-insert"));
         REQUIRE(resolved.sequence == "X");
-        REQUIRE(!resolved.binding_target);
+        REQUIRE(resolved.params.empty());
         REQUIRE(resolved.dispatch());
         REQUIRE(input->get_dispatch_count() == 1);
         REQUIRE(input->get_text() == "X");
@@ -596,14 +597,14 @@ TEST_CASE("Quoted insert does not read ahead")
     invoke_quoted_insert(resolver);
 
     auto resolved = resolver.step(uint8_t(tib::term_in()));
-    REQUIRE(resolved.outcome == tib::dispatch_outcome::quoted_insert);
+    REQUIRE(resolved.is_func_name("quoted-insert-byte"));
     REQUIRE(resolved.dispatch());
     REQUIRE(input->get_dispatch_count() == 2);
     REQUIRE(!stream.empty());
     REQUIRE(input->get_text() == "a");
 
     resolved = resolver.step(uint8_t(tib::term_in()));
-    REQUIRE(resolved.outcome == tib::dispatch_outcome::self_insert);
+    REQUIRE(resolved.is_func_name("self-insert"));
     REQUIRE(resolved.dispatch());
     REQUIRE(input->get_dispatch_count() == 3);
     REQUIRE(stream.empty());
@@ -676,7 +677,7 @@ TEST_CASE("Numeric self insert repeats a complete UTF8 codepoint")
             }
             else
             {
-                REQUIRE(resolved.outcome == tib::dispatch_outcome::self_insert);
+                REQUIRE(resolved.is_func_name("self-insert"));
                 REQUIRE(resolved.sequence == tib::cstring(codepoint));
                 REQUIRE(resolved.dispatch());
             }
@@ -703,7 +704,7 @@ TEST_CASE("Malformed UTF8 self insert does not stall subsequent input")
     REQUIRE(resolver.step(0xf0).more());
     REQUIRE(resolver.step(0x80).outcome == tib::dispatch_outcome::miss);
     auto resolved = resolver.step('x');
-    REQUIRE(resolved.outcome == tib::dispatch_outcome::self_insert);
+    REQUIRE(resolved.is_func_name("self-insert"));
     REQUIRE(resolved.dispatch());
     REQUIRE(input->get_text() == "x");
 }
@@ -726,7 +727,7 @@ TEST_CASE("Self insert optimization respects bindings")
         tib::binding_resolver resolver;
         resolver.add_target(input);
         auto resolved = resolver.step(uint8_t(tib::term_in()));
-        REQUIRE(resolved.outcome == tib::dispatch_outcome::self_insert);
+        REQUIRE(resolved.is_func_name("self-insert"));
         REQUIRE(resolved.dispatch());
         REQUIRE(input->get_text() == "ab");
         REQUIRE(tib::term_in_peek() == 'x');
@@ -746,7 +747,7 @@ TEST_CASE("Self insert optimization respects bindings")
         tib::binding_resolver resolver;
         resolver.add_target(input);
         auto resolved = resolver.step(uint8_t(tib::term_in()));
-        REQUIRE(resolved.outcome == tib::dispatch_outcome::self_insert);
+        REQUIRE(resolved.is_func_name("self-insert"));
 
         tib::binding_resolver probe(&resolved);
         REQUIRE(probe.step('b').outcome == tib::dispatch_outcome::more);
@@ -769,7 +770,7 @@ TEST_CASE("Self insert optimization respects bindings")
         tib::binding_resolver resolver;
         resolver.add_target(input);
         auto resolved = resolver.step(uint8_t(tib::term_in()));
-        REQUIRE(resolved.outcome == tib::dispatch_outcome::self_insert);
+        REQUIRE(resolved.is_func_name("self-insert"));
         REQUIRE(resolved.dispatch());
         REQUIRE(input->get_text() == "a");
         REQUIRE(tib::term_in() == 0xc2);
@@ -795,7 +796,7 @@ TEST_CASE("Self insert optimization respects bindings")
             resolver.add_target(input);
             resolved = resolver.step('a');
         }
-        REQUIRE(resolved.outcome == tib::dispatch_outcome::self_insert);
+        REQUIRE(resolved.is_func_name("self-insert"));
 
         REQUIRE(!resolved.dispatch());
         REQUIRE(input->get_text().empty());
@@ -808,7 +809,7 @@ TEST_CASE("Self insert optimization respects bindings")
         test_input_stream stream("b");
         tib::editor_context input;
         input.initialize();
-        REQUIRE(input.dispatch("a", 'a', nullptr, nullptr) == 0);
+        REQUIRE(dispatch_self_insert(input, "a", 'a') == 0);
         REQUIRE(input.get_text() == "a");
         REQUIRE(tib::term_in() == 'b');
     }

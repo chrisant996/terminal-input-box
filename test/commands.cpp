@@ -469,7 +469,7 @@ TEST_CASE("Parameter request default key table")
     auto context = std::make_shared<tib::editor_context>();
     context->initialize("original");
     context->add_bindings(tib::make_default_key_table(), tib::binding_policy::exclusive);
-    auto custom = std::make_shared<tib::key_table>(true/*can_self_insert*/);
+    auto custom = make_self_insert_key_table();
     REQUIRE(custom->add("\006", tib::binding_target_func("host-forward")));
     REQUIRE(custom->add("\t", tib::binding_target_func("parameter-end")));
     REQUIRE(custom->add("\001", tib::binding_target_func("parameter-begin")));
@@ -607,7 +607,7 @@ TEST_CASE("Ending a parameter request removes only its binding group")
     const auto later_handle = context->add_bindings(later);
     tib::binding_resolver resolver;
     resolver.add_target(context);
-    REQUIRE(resolver.step('!').outcome == tib::dispatch_outcome::self_insert);
+    REQUIRE(resolver.step('!').is_func_name("self-insert"));
 
     const auto verify_request_ended = [&]()
     {
@@ -743,7 +743,7 @@ TEST_CASE("Parameter request binding sub-modes")
         REQUIRE(context->fallbacks.size() == 1);
         REQUIRE(!context->fallbacks[0]);
         // The normal host binding is still hidden by the parameter boundary.
-        REQUIRE(resolver.step('!').outcome == tib::dispatch_outcome::self_insert);
+        REQUIRE(resolver.step('!').is_func_name("self-insert"));
     }
 
     SECTION("An exclusive completion mode can prohibit fallthrough")
@@ -814,7 +814,7 @@ TEST_CASE("Numeric argument bindings restore outer registrations")
         tib::parameter_request request;
         request.bindings = { std::make_shared<tib::key_table>() };
         REQUIRE(context->start_read_parameter(std::move(request)));
-        REQUIRE(resolver.step('x').outcome == tib::dispatch_outcome::self_insert);
+        REQUIRE(resolver.step('x').is_func_name("self-insert"));
         context->cancel_read_parameter();
         REQUIRE(host_handle);
         REQUIRE(resolver.step('x').is_func_name("begin-of-line"));
@@ -846,7 +846,7 @@ static void dispatch_recorded_playback(tib::binding_resolver& resolver)
     REQUIRE(!resolver.pending());
 }
 
-TEST_CASE("Keyboard macro recorder allocation is deferred")
+TEST_CASE("Keyboard macro recorder belongs to the input stream")
 {
     auto context = std::make_shared<tib::editor_context>();
     context->initialize();
@@ -870,7 +870,7 @@ TEST_CASE("Keyboard macro recorder allocation is deferred")
     REQUIRE(context->get_text() == "abc");
     REQUIRE(!resolver.get_macro_recorder_if_recording());
 
-    // Ending a recording does not request a recorder.
+    // Ending a recording leaves an idle recorder untouched.
     dispatch_recorded_input(resolver, "\030)");
     tib::binding_resolver probe(&resolved);
     REQUIRE(!probe.get_macro_recorder_if_recording());
@@ -1074,7 +1074,7 @@ TEST_CASE("Keyboard macros")
         REQUIRE(recorder->start_kbd_macro(false));
         REQUIRE(resolver.is_keyseq_recognized("abc", 3));
         auto unused = resolver.step('x');
-        REQUIRE(unused.outcome == tib::dispatch_outcome::self_insert);
+        REQUIRE(unused.is_func_name("self-insert"));
         tib::binding_resolver probe(&unused);
         auto probe_recorder = probe.get_macro_recorder();
         REQUIRE(probe_recorder->start_kbd_macro(false));
@@ -1320,7 +1320,7 @@ TEST_CASE("Last command exclusion")
             REQUIRE(context.get_last_command_func() == (mask == 7 ? dummy_command : nested_last_command));
 
             // Neither nested nor outer exclusions carry into the next dispatch.
-            REQUIRE(context.dispatch("x", 'x', nullptr, nullptr) == 0);
+            REQUIRE(dispatch_self_insert(context, "x", 'x') == 0);
             REQUIRE(!strcmp(context.get_last_command_name(), "self-insert"));
             REQUIRE(context.get_last_command_func() == tib::self_insert);
         }
@@ -1359,16 +1359,16 @@ TEST_CASE("Last command exclusion")
         REQUIRE(callback.recorded[0] == "dummy-command");
     }
 
-    SECTION("dispatch callbacks can exclude implicit self insert")
+    SECTION("dispatch callbacks can exclude self insert")
     {
         callback.exclude = true;
-        REQUIRE(context.dispatch("x", 'x', nullptr, nullptr) == 0);
+        REQUIRE(dispatch_self_insert(context, "x", 'x') == 0);
         REQUIRE(context.get_text() == "abcx");
         REQUIRE(!strcmp(context.get_last_command_name(), "dummy-command"));
         REQUIRE(context.get_last_command_func() == dummy_command);
         REQUIRE(callback.recorded.empty());
         callback.exclude = false;
-        REQUIRE(context.dispatch("y", 'y', nullptr, nullptr) == 0);
+        REQUIRE(dispatch_self_insert(context, "y", 'y') == 0);
         REQUIRE(context.get_last_command_func() == tib::self_insert);
         REQUIRE(callback.recorded.size() == 1);
     }
@@ -1390,7 +1390,7 @@ TEST_CASE("Last command exclusion")
         REQUIRE(!strcmp(context.get_last_command_name(), "dummy-command"));
         REQUIRE(context.get_last_command_func() == dummy_command);
         REQUIRE(callback.recorded.empty());
-        REQUIRE(context.dispatch("x", 'x', nullptr, nullptr) == 0);
+        REQUIRE(dispatch_self_insert(context, "x", 'x') == 0);
         REQUIRE(context.get_text() == "abcxxx");
         REQUIRE(context.get_last_command_func() == tib::self_insert);
         REQUIRE(!context.has_numeric_argument());

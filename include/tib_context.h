@@ -330,7 +330,7 @@ public:
 
     // Look up a key sequence or named command.  This checks whether the
     // keyseq or name would be resolvable and dispatchable by this
-    // editor_context, but without taking into account quoted insert.
+    // editor_context using its current active binding tables.
     resolved_binding    lookup_keyseq(const char* keyseq, size_t len=c_auto_length);
     resolved_binding    lookup_command(const char* name);
 
@@ -348,7 +348,7 @@ public:
     static void         register_command(const char* name, editor_command_func_t func);
     static const std::map<const char*, editor_command_func_t, stricmp_less>& get_registered_commands();
     static editor_command_func_t lookup_registered_command(const char* name); // Global commands only.
-    editor_command_func_t find_available_command(const char* name) const; // Includes contextual commands (m_reading_parameter).
+    editor_command_func_t find_available_command(const char* name) const; // Innermost contextual commands, then globals.
 
 private:
     uint32_t            get_input_max_length() const noexcept;
@@ -391,7 +391,6 @@ private:
     uint8_t             m_numflags = 0;
     int8_t              m_sign_numeric_argument = 0;
     int32_t             m_numeric_argument = 0;
-    int32_t             m_quoted_insert_count = 0;
     binding_handle      m_argument_bindings;
 
     // Read parameter string.
