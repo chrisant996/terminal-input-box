@@ -569,6 +569,15 @@ bool resolved_binding::is_func_name(const char* name) const
 
 bool resolved_binding::dispatch()
 {
+    // Don't attempt to dispatch if the binding_resolver that produced this
+    // is gone.  The recorder is owned by the binding_resolver, so if the
+    // recorder weak reference has expired then the binding_resolver is gone.
+    auto recorder = get_macro_recorder();
+    if (!recorder)
+        return false;
+
+    // An incomplete binding is not dispatchable.
+    assert(!more());
     if (more())
         return false;
 
@@ -586,7 +595,7 @@ bool resolved_binding::dispatch()
             target->on_binding_fallback(handle);
     }
 
-    if (auto recorder = get_macro_recorder_if_recording())
+    if (recorder->is_recording_kbd_macro())
     {
         // Each new dispatch loses the right to discard any earlier recorded
         // key sequences.
