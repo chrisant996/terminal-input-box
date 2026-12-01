@@ -280,6 +280,11 @@ struct resolved_binding
 
 private:
     friend class binding_resolver;
+    // FUTURE:  I don't think the macro_recorder belongs here; it seems like a
+    // better place would be on editor_context.  However, it serves a purpose
+    // here -- the binding_resolver owns the macro_recorder, so expiration
+    // means the binding_resolver that produced this resolved_binding is gone,
+    // and dispatch should fail.
     std::weak_ptr<macro_recorder> m_recorder;
     std::weak_ptr<binding_registrants> m_registrants;
     cstring             m_replay;
