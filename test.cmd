@@ -72,8 +72,8 @@ echo   /x86      Run clink_test_x86.exe.
 echo   /rel      Run release version (runs debug version by default).
 echo.
 echo Test options:
-echo   -d        Load Lua debugger.
-echo   -t        Show execution time.
+echo   -o        Use stdout for native assertions instead of GUI.
+echo   -t        Show individual test times.
 echo   --list    List tests.
 echo   --perf    Include performance tests.
 echo.
