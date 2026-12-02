@@ -1126,7 +1126,7 @@ TEST_CASE("Keyboard macros")
             {
                 active = 1 - active;
                 resolver->clear_targets();
-                resolver->add_target(shared_from_this());
+                resolver->add_target(weak_from_this());
                 resolver->add_target(fields[active]);
                 return 0;
             }

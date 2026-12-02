@@ -88,21 +88,6 @@ TEST_CASE("Repeated key input")
 }
 #endif
 
-TEST_CASE("Key tables expose shared ownership to hosts")
-{
-    auto table = std::make_shared<tib::key_table>();
-    auto host_reference = table.get()->shared_from_this();
-    REQUIRE(host_reference == table);
-    REQUIRE(!host_reference.owner_before(table));
-    REQUIRE(!table.owner_before(host_reference));
-
-    std::weak_ptr<tib::key_table> lifetime = table;
-    table.reset();
-    REQUIRE(!lifetime.expired());
-    host_reference.reset();
-    REQUIRE(lifetime.expired());
-}
-
 TEST_CASE("Adding a key binding moves its sequence storage")
 {
     tib::key_table table;
@@ -515,7 +500,6 @@ TEST_CASE("Binding table list ownership and single-table convenience")
     const auto handle = target->add_bindings(tables);
     REQUIRE(target->get_bindings().back().tables == tables);
     static_assert(std::is_same_v<decltype(*target->get_bindings().back().tables->front()), const tib::key_table&>);
-    REQUIRE(tables->shared_from_this() == tables);
     tib::binding_resolver resolver;
     resolver.add_target(target);
 
