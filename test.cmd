@@ -67,8 +67,8 @@ echo.
 echo Script options:
 echo.  /?        Show usage info.
 echo   /dbg      Run test under the debugger.
-echo   /x64      Run clink_test_x64.exe (the default).
-echo   /x86      Run clink_test_x86.exe.
+echo   /x64      Run x64 test.exe (the default).
+echo   /x86      Run x86 test.exe.
 echo   /rel      Run release version (runs debug version by default).
 echo.
 echo Test options:
