@@ -7,7 +7,8 @@
   - [x] The display optimizations must not split a run of a face that includes a hyperlink.
   - [x] A hyperlink needs to be terminated when a run of the face ends.
 - [x] Support DECSET 2026 Synchronize Output.
-- Needs a way to indicate whether a given `editor_context` is active, so that inactive ones do not set the cursor position.
+- [ ] Needs a way to indicate whether a given `editor_context` is active, so that inactive ones do not set the cursor position.
+- [ ] `editor_command_func_t` passes an `editor_context&`, but that makes it difficult for subclasses to store instance-specific data.  How can commands gain strongly-typed access to the subclass for a given `editor_context` instance?  This is a long-standing clumsy design detail for which that I'd like to find a cleaner alternative, if possible.  But I don't want to make `editor_context` use the Curiously Recurring Template Pattern, for example.
 
 ## Open Questions
 
