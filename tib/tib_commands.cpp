@@ -559,6 +559,80 @@ ding:
     return 0;
 }
 
+binding_handle editor_context::start_quoted_insert()
+{
+    // All input during a quote is literal, including the quoted-insert key.
+
+    // Nested quoted-insert shouldn't be possible, and would be nonsensical.
+    if (m_quoted_insert_mode)
+        return {};
+
+    static const auto tables = []() {
+        auto table = std::make_shared<key_table>();
+        table->add("%b", binding_target_func("quoted-insert-byte"), true);
+        auto list = std::make_shared<key_table_list>();
+        list->push_back(table);
+        return list;
+    }();
+    static const editor_command commands[] = {
+        { "quoted-insert-byte", quoted_insert_byte_command },
+    };
+
+    auto mode = std::make_shared<contextual_mode>();
+    mode->bindings = tables;
+    mode->policy = binding_policy::exclusive;
+    mode->set_commands(commands);
+    auto handle = add_mode(mode, "quoted-insert");
+    if (handle)
+    {
+        m_quoted_insert_mode = handle;
+        // Preserve any numeric argument and mark; the byte command consumes
+        // the numeric argument.
+        set_auto_clear_numeric_argument(false);
+        clear_auto_deactivate_mark();
+    }
+    return handle;
+}
+
+int32_t editor_context::quoted_insert_byte_command(editor_context& ctx, int32_t key, const char* name, const resolved_binding* resolved) noexcept
+{
+    if (!resolved || resolved->sequence.length() != 1)
+        return 0;
+    const char c = resolved->sequence.c_str()[0];
+    // Positive counts repeat one byte; negative counts consume that many
+    // bytes once each, retaining the remaining argument between dispatches.
+    int32_t repeat = ctx.get_numeric_argument();
+    // FUTURE: I don't understand the difference between negative and
+    // positive numeric argument here...
+    if (repeat < -1)
+    {
+        ctx.set_numeric_argument(repeat + 1);
+        ctx.set_auto_clear_numeric_argument(false);
+    }
+    else
+    {
+        ctx.end_mode(ctx.m_quoted_insert_mode, false);
+    }
+    if (repeat < 0)
+        repeat = 1;
+
+    // Consume NUL as a quoted byte without inserting it into the text buffer.
+    if (repeat > 0 && c)
+    {
+        ctx.begin_undo_group();
+        while (repeat-- > 0)
+            ctx.insert_char(c, ctx.get_overwrite_mode());
+        ctx.end_undo_group();
+    }
+
+    // Record the public command, rather than the private byte consumer, while
+    // respecting a dispatch callback's request to exclude this invocation.
+    if (!ctx.m_exclude_from_last_command)
+        ctx.set_last_command("quoted-insert", quoted_insert);
+    ctx.exclude_from_last_command();
+    return 0;
+}
+
 int32_t quoted_insert(editor_context& ctx, int32_t key, const char* name, const resolved_binding* resolved) noexcept
 {
     ctx.start_quoted_insert();
@@ -1236,25 +1310,12 @@ editor_command_func_t editor_context::lookup_registered_command(const char* name
     return found->second;
 }
 
-editor_command_func_t editor_context::find_command(const char* name, std::shared_ptr<mode_registration>* owner) const
-{
-    if (owner)
-        owner->reset();
-    for (auto mode = m_modes.rbegin(); mode != m_modes.rend(); ++mode)
-    {
-        if (auto func = (*mode)->mode.find_command(name))
-        {
-            if (owner)
-                *owner = *mode;
-            return func;
-        }
-    }
-    return lookup_registered_command(name);
-}
-
 editor_command_func_t editor_context::find_available_command(const char* name) const
 {
-    return find_command(name, nullptr);
+    for (auto mode = m_modes.rbegin(); mode != m_modes.rend(); ++mode)
+        if (auto func = (*mode)->find_command(name))
+            return func;
+    return lookup_registered_command(name);
 }
 
 std::vector<cstring> editor_context::s_command_names;

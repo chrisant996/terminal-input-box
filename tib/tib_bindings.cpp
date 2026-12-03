@@ -394,10 +394,12 @@ std::shared_ptr<dispatcher_target> binding_handle::get_target() const noexcept
 
 void binding_handle::remove() noexcept
 {
-    if (auto target = m_target.lock())
-        target->remove_bindings(*this);
+    const auto handle = *this;
     m_target.reset();
     m_id = 0;
+    // Removal callbacks may replace or destroy the caller's held handle.
+    if (auto target = handle.m_target.lock())
+        target->remove_bindings(handle);
 }
 
 
@@ -413,12 +415,18 @@ void dispatcher_target::remove_bindings(const binding_handle& handle) noexcept
     auto found = std::find_if(m_bindings.begin(), m_bindings.end(),
         [&](const binding_group& group) { return group.handle == handle; });
     if (found != m_bindings.end())
+    {
         m_bindings.erase(found);
+        on_bindings_removed(handle);
+    }
 }
 
 void dispatcher_target::clear_all_bindings()
 {
+    auto groups = std::move(m_bindings);
     m_bindings.clear();
+    for (auto group = groups.rbegin(); group != groups.rend(); ++group)
+        on_bindings_removed(group->handle);
 }
 
 binding_handle dispatcher_target::add_bindings(std::shared_ptr<const key_table> table, binding_policy policy)

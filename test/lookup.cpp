@@ -223,7 +223,8 @@ TEST_CASE("Binding lookup sees the active quoted insert table")
     resolver.add_target(context);
     auto quote = resolver.step('\026');
     REQUIRE(quote.dispatch());
-    REQUIRE(context->is_quoted_insert());
+    const auto pending = context->get_bindings().back().handle;
+    REQUIRE(pending);
 
     auto by_sequence = context->lookup_keyseq("\007");
     REQUIRE(by_sequence.is_func_name("quoted-insert-byte"));
@@ -231,14 +232,14 @@ TEST_CASE("Binding lookup sees the active quoted insert table")
     auto by_command = context->lookup_command("abort");
     REQUIRE(by_command.outcome == tib::dispatch_outcome::miss);
     REQUIRE(!by_command.dispatch());
-    REQUIRE(context->is_quoted_insert());
+    REQUIRE(pending);
     REQUIRE(context->get_text() == "original");
     REQUIRE(context->dispatches == 1);
 
     auto real = resolver.step('\007');
     REQUIRE(real.is_func_name("quoted-insert-byte"));
     REQUIRE(real.dispatch());
-    REQUIRE(!context->is_quoted_insert());
+    REQUIRE(!pending);
     REQUIRE(context->get_text() == "original\007");
 }
 

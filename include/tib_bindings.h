@@ -208,6 +208,11 @@ public:
     // how/whether to present them to a user.
     virtual void        report_error(const char* msg) noexcept {}
 
+protected:
+    // Called after a group is detached; contextual owners may clean up the
+    // other resources associated with that registration.
+    virtual void        on_bindings_removed(const binding_handle& handle) noexcept {}
+
 private:
     friend class binding_handle;
     bool                has_bindings(const binding_handle& handle) const noexcept;

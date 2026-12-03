@@ -184,11 +184,14 @@ int32_t print_parameter(tib::editor_context& ctx, int32_t, const char*, const ti
     auto bindings = std::make_shared<tib::key_table>();
     bindings->add("\r", tib::binding_target_func("print-parameter-result"));
 
-    tib::parameter_request request;
-    request.prompt.set("Text: ", 6);
-    request.bindings.push_back(std::move(bindings));
-    request.set_commands(c_commands);
-    if (!ctx.start_read_parameter(std::move(request)))
+    auto tables = std::make_shared<tib::key_table_list>();
+    tables->push_back(std::move(bindings));
+
+    auto request = std::make_shared<tib::parameter_request>();
+    request->prompt.set("Text: ", 6);
+    request->bindings = std::move(tables);
+    request->set_commands(c_commands);
+    if (!ctx.start_read_parameter(request))
         tib::ding();
     return 0;
 }
