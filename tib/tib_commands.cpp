@@ -520,7 +520,7 @@ ding:
                         hook_input_trace("insert batch byte", uint8_t(input.c_str()[i]), i);
                 }
 
-                ctx.insert_text(input.c_str(), input.length(), ctx.get_overwrite_mode());
+                ctx.insert_typed_text(input.c_str(), input.length(), ctx.get_overwrite_mode());
                 if (auto recorder = resolved->get_macro_recorder_if_recording())
                 {
                     if (!recorder->record_kbd_macro_input(input.c_str() + sequence_length, input.length() - sequence_length))
@@ -539,7 +539,11 @@ ding:
         int32_t n = ctx.get_numeric_argument();
         if (n > 0)
         {
-            ctx.begin_undo_group();
+            // A repeated insert is its own undo entry; a single insert is
+            // typed input that may join the preceding typed input.
+            const bool repeated = (n > 1);
+            if (repeated)
+                ctx.begin_undo_group();
             while (n-- > 0)
             {
                 if (hook_input_trace)
@@ -547,12 +551,10 @@ ding:
                     for (size_t i = 0; i < sequence_length; ++i)
                         hook_input_trace("insert char", uint8_t(sequence[i]), n);
                 }
-                if (sequence_length == 1)
-                    ctx.insert_char(sequence[0], ctx.get_overwrite_mode());
-                else
-                    ctx.insert_text(sequence, sequence_length, ctx.get_overwrite_mode());
+                ctx.insert_typed_text(sequence, sequence_length, ctx.get_overwrite_mode());
             }
-            ctx.end_undo_group();
+            if (repeated)
+                ctx.end_undo_group();
         }
     }
 
@@ -632,15 +634,15 @@ int32_t editor_context::quoted_insert_byte_command(editor_context& ctx, int32_t 
     // Consume NUL as a quoted byte without inserting it into the text buffer.
     if (repeat > 0 && (sequence_length > 1 || sequence[0]))
     {
-        ctx.begin_undo_group();
+        // A repeated insert is its own undo entry; a single insert is typed
+        // input that may join the preceding typed input.
+        const bool repeated = (repeat > 1);
+        if (repeated)
+            ctx.begin_undo_group();
         while (repeat-- > 0)
-        {
-            if (sequence_length == 1)
-                ctx.insert_char(sequence[0], ctx.get_overwrite_mode());
-            else
-                ctx.insert_text(sequence, sequence_length, ctx.get_overwrite_mode());
-        }
-        ctx.end_undo_group();
+            ctx.insert_typed_text(sequence, sequence_length, ctx.get_overwrite_mode());
+        if (repeated)
+            ctx.end_undo_group();
     }
 
     // Record the public command, rather than the private byte consumer, while

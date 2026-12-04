@@ -633,8 +633,7 @@ TEST_CASE("Quoted insert does not read ahead")
     REQUIRE(stream.empty());
     REQUIRE(input->get_text() == "ab");
 
-    input->undo();
-    REQUIRE(input->get_text() == "a");
+    // Rapid typed input joins into a single undo entry.
     input->undo();
     REQUIRE(input->get_text().empty());
 }
