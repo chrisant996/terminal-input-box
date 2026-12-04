@@ -332,6 +332,7 @@ public:
     // Register exclusive %b input, returning a handle for inspection/removal.
     // A second start while quoted input is pending is rejected.
     binding_handle      start_quoted_insert();
+    bool                is_quoted_insert_pending() const noexcept { return bool(m_quoted_insert_mode); }
 
     // Read parameter string.
     void                set_read_parameter_base_bindings(std::shared_ptr<const key_table> table) { m_parameter_base_bindings = std::move(table); }
