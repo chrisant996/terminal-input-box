@@ -597,7 +597,11 @@ binding_handle editor_context::start_quoted_insert()
 int32_t editor_context::quoted_insert_byte_command(editor_context& ctx, int32_t key, const char* name, const resolved_binding* resolved) noexcept
 {
     if (!resolved || resolved->sequence.length() != 1)
+    {
+        tib::ding();
         return 0;
+    }
+
     const char c = resolved->sequence.c_str()[0];
     // Positive counts repeat one byte; negative counts consume that many
     // bytes once each, retaining the remaining argument between dispatches.
