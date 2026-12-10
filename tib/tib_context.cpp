@@ -436,6 +436,7 @@ editor_context::editor_context()
 void editor_context::set_overwrite_mode(bool overwrite) noexcept
 {
     clear_overwrite_input();
+    set_cursor_emphasis(overwrite);
     m_edit->m_overwrite_mode = overwrite;
 }
 
@@ -481,7 +482,7 @@ void editor_context::initialize(const char* text, size_t len)
     m_buffer.m_selection.set_mark_active(false);
     m_buffer.m_text.clear();
 
-    m_edit->m_overwrite_mode = false;
+    set_overwrite_mode(false);
     m_edit->m_auto_deactivate_mark = true;
 
     insert_text(text, len);

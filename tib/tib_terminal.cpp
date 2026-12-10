@@ -618,6 +618,16 @@ void ding()
         s_terminal_out->ding();
 }
 
+void set_cursor_emphasis(bool emphasize)
+{
+    // Host may test for pointer equality as an optimization to intercept
+    // these and handle them specially, so avoid coalescing.
+    assert(!display_accumulator::active());
+
+    const char* s = emphasize ? c_strong_cursor : c_normal_cursor;
+    term_out(s, strlen(s));
+}
+
 int32_t display_accumulator::s_nested = 0;
 bool display_accumulator::s_can_synchronize_output = false;
 bool display_accumulator::s_active = false;
