@@ -97,6 +97,14 @@ void undo_entry::link_at_tail(undo_entry*& head, undo_entry*& tail)
     tail = this;
 }
 
+static undo_id next_undo_id(undo_history& undo)
+{
+    const undo_id id = undo.m_next_id++;
+    if (!undo.m_next_id)
+        undo.m_next_id = 1;
+    return id;
+}
+
 void undo_entry::unlink(undo_entry*& head, undo_entry*& tail)
 {
     if (m_prev)
@@ -1923,6 +1931,7 @@ void editor_context::init_undo()
 {
     clear_undo_internal();
     m_edit->undo.m_head = m_edit->undo.m_tail = new undo_entry;
+    m_edit->undo.m_tail->m_id = next_undo_id(m_edit->undo);
     m_edit->undo.m_tail->m_text = m_buffer.m_text;
     m_edit->undo.m_tail->m_sel_before = m_buffer.m_selection;
     m_edit->undo.m_tail->m_sel_after = m_buffer.m_selection;
@@ -1978,6 +1987,7 @@ void editor_context::begin_undo_group(bool merge)
         if (!merge || m_edit->undo.m_tail == m_edit->undo.m_head)
         {
             undo_entry* p = new undo_entry;
+            p->m_id = next_undo_id(m_edit->undo);
             p->m_sel_before = m_buffer.m_selection;
             p->m_left = m_display.get_left();
             p->m_top = m_display.get_top();
@@ -2077,6 +2087,64 @@ bool editor_context::redo()
 
     m_edit->undo.m_current = r;
     m_display.set_scroll_offsets(r->m_left, r->m_top);
+    return true;
+}
+
+undo_id editor_context::get_current_undo_id()
+{
+    if (m_edit->undo.m_grouping)
+        return 0;
+
+    // A deferred init would discard the entries, so do the init now.  The
+    // buffer already holds the text the deferred init would snapshot.
+    if (m_edit->undo.m_defer_init)
+        init_undo();
+    if (!m_edit->undo.m_head)
+        return 0;
+
+    const undo_entry* current = m_edit->undo.m_current ? m_edit->undo.m_current : m_edit->undo.m_tail;
+    return current->m_id;
+}
+
+bool editor_context::merge_undo_since(undo_id id)
+{
+    assert(!m_edit->undo.m_grouping);
+    if (!id || m_edit->undo.m_grouping || !m_edit->undo.m_head || m_edit->undo.m_defer_init)
+        return false;
+
+    // Find the entry with the id, searching only up to the current entry.
+    undo_entry* const end = m_edit->undo.m_current ? m_edit->undo.m_current : m_edit->undo.m_tail;
+    undo_entry* first = nullptr;
+    for (undo_entry* p = m_edit->undo.m_head; p; p = p->m_next)
+    {
+        if (p->m_id == id)
+        {
+            first = p;
+            break;
+        }
+        if (p == end)
+            break;
+    }
+    if (!first)
+        return false;
+
+    // Nothing to merge unless at least two entries follow the entry.
+    if (first == end || first->m_next == end)
+        return true;
+
+    // Keep the end entry, which already holds the final text, selection after,
+    // and scroll offsets.  Give it the selection before of the first merged
+    // entry, and delete the entries in between.
+    undo_entry* const begin = first->m_next;
+    end->m_sel_before = begin->m_sel_before;
+    while (first->m_next != end)
+    {
+        undo_entry* del = first->m_next;
+        unlink_endo_entry(del);
+        delete del;
+    }
+
+    m_edit->undo.m_join.clear();
     return true;
 }
 
