@@ -69,7 +69,6 @@ bool term_has_macro_input();
 bool enable_mouse_input(mouse_input_mode mode, bool sgr_encoding=true);
 
 void term_out(const char* s, size_t len=c_auto_length);
-void set_cursor_emphasis(bool emphasize);
 void ding();
 
 size_t fits_in_wcwidth(const char* s, const size_t len, const uint16_t truncate_width, uint16_t* truncated_width);
