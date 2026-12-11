@@ -1806,13 +1806,12 @@ void editor_context::insert_typed_text(const char* s, size_t len, bool overwrite
 
 void editor_context::insert_text(const char* s, size_t available, bool overwrite)
 {
+    available = min<size_t>(int16_max, resolve_auto_length(available, s));
     if (!available)
         return;
 
     if (!m_edit->m_replaying_overwrite_input)
         clear_overwrite_input();
-
-    available = min<size_t>(int16_max, resolve_auto_length(available, s));
 
     begin_undo_group();
 
