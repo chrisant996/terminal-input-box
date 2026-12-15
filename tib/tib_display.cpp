@@ -1739,6 +1739,9 @@ void display_manager::end_display_lf()
 
 void display_manager::move_to_origin(bool force_left_edge)
 {
+    if (!is_displayed())
+        return;
+
     const uint16_t x = force_left_edge ? (0 - m_origin.x) : 0;
     move_to_row(m_relative_cursor, 0, 0);
     move_to_column(m_relative_cursor, x, 0);
@@ -1746,6 +1749,9 @@ void display_manager::move_to_origin(bool force_left_edge)
 
 void display_manager::move_to_end_of_display(bool cr)
 {
+    if (!is_displayed())
+        return;
+
     if (m_displayed.m_extent.y > 0)
         move_to_row(m_relative_cursor, m_displayed.m_extent.y - 1, 0);
     if (cr)

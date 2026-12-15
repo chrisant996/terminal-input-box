@@ -1584,3 +1584,27 @@ PERF_CASE("PERF, compare matching display line by grapheme")
 
     REQUIRE(matches == c_display_line_comparison_passes);
 }
+
+TEST_CASE("Display cursor moves when not displayed")
+{
+    SECTION("Before the first display")
+    {
+        display_test_fixture fixture;
+        fixture.set_text("abc", 3);
+        fixture.m_display.move_to_origin(true);
+        fixture.m_display.move_to_end_of_display(true);
+        REQUIRE(s_display_output.empty());
+    }
+
+    SECTION("After the display ends")
+    {
+        display_test_fixture fixture;
+        fixture.set_text("abc", 3);
+        REQUIRE(fixture.m_display.display() == true);
+        fixture.m_display.end_display_lf();
+        s_display_output.clear();
+        fixture.m_display.move_to_origin(true);
+        fixture.m_display.move_to_end_of_display(true);
+        REQUIRE(s_display_output.empty());
+    }
+}
