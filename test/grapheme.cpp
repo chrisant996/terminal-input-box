@@ -6,6 +6,8 @@
 #include "test_util.h"
 #include "tib.h"
 #include "wcwidth.h"
+#include <algorithm>
+#include <string>
 
 constexpr uint32_t c_display_line_comparison_passes = 100000;
 
@@ -1193,6 +1195,28 @@ TEST_CASE("Display pending wrap")
             const tib::coord expected = { 0, 1 };
             REQUIRE(fixture.m_display.get_relative_cursor() == expected);
         }
+    }
+
+    SECTION("Border without a top starts at the origin row")
+    {
+        tib::border_definition border;
+        border.left = "|";
+        border.bottom = "=";
+        display_test_fixture fixture(10, false, 2, false, &border, 1);
+        fixture.set_text("abc", 3);
+        REQUIRE(fixture.m_display.display() == true);
+
+        // The first row's left border is drawn on the origin row.
+        const char* const output = s_display_output.c_str();
+        const char* const left = strchr(output, '|');
+        REQUIRE(left != nullptr);
+        REQUIRE(std::string(output, left - output).find('\n') == std::string::npos);
+
+        // Two input rows and the bottom border:  down 2 rows, then back up 2.
+        const char* const bottom = strchr(left, '=');
+        REQUIRE(bottom != nullptr);
+        REQUIRE(std::count(left, bottom, '\n') == 2);
+        REQUIRE(strstr(bottom, tib::term_move_up(2)) != nullptr);
     }
 
     SECTION("Border pads left2 and right2 to the wider width")

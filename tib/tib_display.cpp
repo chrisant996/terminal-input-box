@@ -2433,10 +2433,15 @@ void display_manager::append_border(coord extent)
     bool first = true;
     for (uint32_t i = extent.y - extra_border_height; i--; first = false)
     {
-        // Finishing a pending wrap already advances to the next row.
-        if (!wrapped)
-            output("\r\n");
-        ++row;
+        // Without a top border, the first row is the origin row, where the
+        // cursor already is.
+        if (!first || b.has_top())
+        {
+            // Finishing a pending wrap already advances to the next row.
+            if (!wrapped)
+                output("\r\n");
+            ++row;
+        }
         if (b_left_width)
         {
             const bool use_2 = (b.left_2 && !first);
