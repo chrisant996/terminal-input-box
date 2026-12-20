@@ -26,7 +26,7 @@ static binding_match match_self_insert_codepoint(const char* input, size_t input
 {
     assert(input_length > 0);
     const uint8_t lead = uint8_t(input[0]);
-    if (lead >= ' ' && lead < 0x80)
+    if (lead >= ' ' && lead < 0x7f)
         length = 1;
     else if (lead >= 0xc2 && lead <= 0xdf)
         length = 2;
@@ -1145,12 +1145,12 @@ bool binding_resolver::is_recording_kbd_macro() const
 
 bool is_self_insertable(char c)
 {
-    return (c < 0 || c >= ' ');
+    return (c < 0 || (c >= ' ' && c != 0x7f));
 }
 
 bool is_self_insertable(int32_t key)
 {
-    return (key >= ' ' && key <= 0xff);
+    return (key >= ' ' && key <= 0xff && key != 0x7f);
 }
 
 } // namespace tib
