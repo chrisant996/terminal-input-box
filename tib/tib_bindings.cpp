@@ -463,7 +463,7 @@ binding_handle dispatcher_target::add_bindings(std::shared_ptr<const key_table_l
 
 int32_t dispatcher_target::push_macro_text(const char* macro, size_t len)
 {
-    const auto pushed = term_push_playback(true/*is_macro*/, macro, len);
+    const auto pushed = term_push_macro(macro, len);
     if (pushed < 0)
     {
         cstring msg;
@@ -520,7 +520,7 @@ int32_t macro_recorder::play_last_kbd_macro(int32_t count, tib::dispatcher_targe
             if (target)
                 pushed = target->push_macro_text(m_last_macro.c_str(), m_last_macro.length());
             else
-                pushed = term_push_playback(true/*is_macro*/, m_last_macro.c_str(), m_last_macro.length());
+                pushed = term_push_macro(m_last_macro.c_str(), m_last_macro.length());
             if (pushed <= 0)
                 return pushed;
         }
@@ -1088,7 +1088,7 @@ retry_sequence:
             const char* const surplus = input + state.best.length;
             const size_t surplus_length = input_length - state.best.length;
             resolved.m_replay.set(surplus, surplus_length);
-            if (m_recorder && term_push_playback(false/*is_macro*/, surplus, surplus_length) <= 0)
+            if (m_recorder && term_unread(surplus, surplus_length) <= 0)
                 ding();
         }
         resolved.m_fallbacks = std::move(m_fallbacks);
