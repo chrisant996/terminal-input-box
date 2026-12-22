@@ -477,7 +477,7 @@ TEST_CASE("End display")
         // Erase both additional rows, then return to the bottom border row
         // for the LF.
         REQUIRE(strstr(output.c_str(), "\x1b[3;1H") != nullptr);
-        REQUIRE(count_crlf(output) >= 1);
+        REQUIRE(count_crlf(output) == 1);
         REQUIRE(strstr(output.c_str(), "abc") == nullptr);
         box.begin_display();
         box.set_origin(1, 8);
