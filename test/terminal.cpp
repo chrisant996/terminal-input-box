@@ -521,6 +521,30 @@ TEST_CASE("End display")
     }
 }
 
+TEST_CASE("Terminal size comes from the host")
+{
+    tib::cstring output;
+    test_output_stream stream(output);
+
+    // This is an unusual size so it won't match the real terminal by accident.
+    test_terminal_host& host = get_test_terminal_host();
+    const tib::coord old_size = host.m_terminal_size;
+    host.m_terminal_size = { 97, 33 };
+    const tib::coord size = tib::get_terminal_size();
+
+    tib::input_box box;
+    box.initialize("abc");
+    box.set_origin(1);
+    box.display();
+    const tib::coord displayed_size = box.get_term_size();
+
+    host.m_terminal_size = old_size;
+    REQUIRE(size.x == 97);
+    REQUIRE(size.y == 33);
+    REQUIRE(displayed_size.x == 97);
+    REQUIRE(displayed_size.y == 33);
+}
+
 TEST_CASE("Reflowed cursor row")
 {
     tib::cstring output;
@@ -708,6 +732,89 @@ TEST_CASE("Reflowed cursor row")
             // row.
             REQUIRE(box.get_reflowed_cursor_row(w - 1) == (w * 3 + 2) / (w - 1));
         }
+    }
+}
+
+TEST_CASE("Displayed row counts")
+{
+    tib::cstring output;
+    test_output_stream stream(output);
+    const int16_t w = tib::get_terminal_size().x;
+    REQUIRE(w >= 20);
+
+    auto make_text = [](int32_t len)
+    {
+        tib::cstring text;
+        text.append_char('x', len);
+        return text;
+    };
+
+    auto verify = [](const tib::input_box& box, const tib::displayed_row_counts& expected)
+    {
+        const tib::displayed_row_counts counts = box.get_displayed_row_counts();
+        REQUIRE(counts.top_border == expected.top_border);
+        REQUIRE(counts.left_text == expected.left_text);
+        REQUIRE(counts.input == expected.input);
+        REQUIRE(counts.phantom == expected.phantom);
+        REQUIRE(counts.bottom_border == expected.bottom_border);
+        REQUIRE(counts.additional_lines == expected.additional_lines);
+        REQUIRE(box.get_extent().y == counts.top_border + counts.left_text + counts.input +
+                counts.phantom + counts.bottom_border + counts.additional_lines);
+    };
+
+    tib::input_box box;
+    box.set_max_height(5);
+    box.set_variable_height(true);
+
+    SECTION("not displayed")
+    {
+        box.initialize("abc");
+        verify(box, {});
+        box.set_origin(1);
+        box.display();
+        verify(box, { 0, 0, 1, 0, 0, 0 });
+        box.end_display_lf();
+        verify(box, {});
+    }
+
+    SECTION("left text")
+    {
+        box.initialize("abc");
+        box.set_left_text(make_text(w + 4).c_str());
+        box.set_origin(1);
+        box.display();
+        verify(box, { 0, 1, 1, 0, 0, 0 });
+    }
+
+    SECTION("phantom row")
+    {
+        box.initialize(make_text(w).c_str());
+        box.set_origin(1);
+        box.display();
+        verify(box, { 0, 0, 1, 1, 0, 0 });
+    }
+
+    SECTION("everything else")
+    {
+        tib::additional_display_line line;
+        line.text.set("status");
+        line.width = 6;
+        box.set_border(&tib::c_light_border);
+        box.initialize("abc\ndef");
+        box.set_left_text(make_text(w + 4).c_str());
+        box.set_additional_lines({ line });
+        box.set_origin(1);
+        box.display();
+        verify(box, { 1, 1, 2, 0, 1, 1 });
+    }
+
+    SECTION("scrolled")
+    {
+        box.set_max_height(2);
+        box.initialize("a\nb\nc\nd");
+        box.set_origin(1);
+        box.display();
+        verify(box, { 0, 0, 2, 0, 0, 0 });
     }
 }
 
